@@ -1,3 +1,4 @@
+# Changed 2026-12-11 for fpvforlaptap (fpvDROID on Windows laptops).
 cmake_minimum_required(VERSION 3.22)
 project(fpvdroid C CXX)
 set(CMAKE_CXX_STANDARD 20)
@@ -51,6 +52,9 @@ endif()
 if(FPVDROID_RADIO)
   if(ANDROID)
     include(cmake/libusb_android.cmake)  # libusb from source + a pkg-config file devourer can find
+  elseif(WIN32)
+    include(cmake/libusb_windows.cmake)
+    set(WSDR_FW_PREBUILT ${CMAKE_CURRENT_SOURCE_DIR}/windows/fw)
   endif()
   # wifi-sdr assembles the on-chip streamer with mipsel binutils (shell.nix: FPVDROID_MIPS_PREFIX)
   if(DEFINED ENV{FPVDROID_MIPS_PREFIX})
@@ -58,12 +62,10 @@ if(FPVDROID_RADIO)
     set(MIPS_LD "$ENV{FPVDROID_MIPS_PREFIX}ld" CACHE FILEPATH "")
     set(MIPS_OBJCOPY "$ENV{FPVDROID_MIPS_PREFIX}objcopy" CACHE FILEPATH "")
   endif()
-  include(cmake/patches.cmake)  # Play RX's wifi-sdr + devourer patches (patches/), applied once
   add_subdirectory(${FPVDROID_ROOT}/third_party/wifi-sdr wifi-sdr EXCLUDE_FROM_ALL)
-  if(ANDROID)
+  if(ANDROID OR WIN32)
     target_link_libraries(devourer PUBLIC usb-1.0-static)
   endif()
-  # web/CMakeLists.txt lists the same sources
   set(FPVDROID_RADIO_SOURCES radio/radio.cpp radio/radio_hdz.cpp radio/radio_status.cpp radio/blind_spot_repair.cpp
       radio/combine.cpp
       radio/fallback_policy.cpp radio/frame_gate.cpp radio/gain_control.cpp radio/hdz_scan.cpp radio/hdz_watch.cpp
@@ -188,4 +190,31 @@ if(ANDROID)
   add_library(fpvdroid SHARED jni/fpvdroid_jni.cpp)
   target_link_libraries(fpvdroid PRIVATE fpvdroid_radio fpvdroid_render android log)
   target_compile_options(fpvdroid PRIVATE -O2 -Wall)
+endif()
+
+# ---- Windows app ----
+if(WIN32 AND FPVDROID_RADIO)
+  enable_language(RC)
+  set(_im ${FPVDROID_ROOT}/third_party/imgui)
+  add_library(imgui STATIC ${_im}/imgui.cpp ${_im}/imgui_draw.cpp ${_im}/imgui_tables.cpp ${_im}/imgui_widgets.cpp
+              ${_im}/imgui_impl_dx11.cpp ${_im}/imgui_impl_win32.cpp)
+  target_include_directories(imgui PUBLIC ${_im})
+  target_compile_definitions(imgui PUBLIC IMGUI_DISABLE_DEMO_WINDOWS IMGUI_DISABLE_DEBUG_TOOLS)
+  target_compile_options(imgui PRIVATE -O2)
+  target_link_libraries(imgui PUBLIC d3d11 dxgi d3dcompiler dwmapi gdi32 winmm)
+  add_executable(fpvforlaptap WIN32 windows/main.cpp windows/app.rc)
+  target_link_libraries(fpvforlaptap PRIVATE fpvdroid_radio imgui -static)
+  # ... with a recording in the adapter's place (KP_SIM_FILE), to try it without one: as kp_sim is to kp_live
+  add_executable(fpvforlaptap_sim WIN32 windows/main.cpp windows/app.rc ${FPVDROID_RADIO_SOURCES} tools/sim_receiver.cpp)
+  target_compile_definitions(fpvforlaptap_sim PRIVATE FPVDROID_SIM)
+  target_include_directories(fpvforlaptap_sim PRIVATE radio)
+  target_link_libraries(fpvforlaptap_sim PRIVATE fpvdroid_dsp hdz_dsp wsdrcore imgui -static)
+  foreach(t fpvforlaptap fpvforlaptap_sim)
+    target_compile_options(${t} PRIVATE -O2 -Wall)
+    target_compile_definitions(${t} PRIVATE _WIN32_WINNT=0x0A00)
+    target_link_libraries(${t} PRIVATE mfplat mfreadwrite mfuuid ole32 uuid imm32)
+    target_link_options(${t} PRIVATE -s)
+  endforeach()
+  add_test(NAME windows COMMAND fpvforlaptap --selftest)
+  set_source_files_properties(tools/sim_receiver.cpp PROPERTIES COMPILE_OPTIONS "-O3;-ffast-math")
 endif()

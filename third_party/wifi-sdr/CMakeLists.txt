@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-only
+# Changed 2026-12-11 for fpvforlaptap (fpvDROID on Windows laptops).
 # wifi-sdr host tools. Builds devourer (OpenIPC/devourer, GPL-2.0) as a subproject for chip bring-up,
 # and assembles the on-chip MIPS16e2 programs with GNU binutils (apt: binutils-mipsel-linux-gnu).
 cmake_minimum_required(VERSION 3.21)
@@ -29,6 +30,11 @@ add_subdirectory(${DEVOURER_DIR} devourer EXCLUDE_FROM_ALL)
 # ---- on-chip programs: foo.S -> foo.bin (linked at the chip's load address) -> fw/foo.h (C array) ----
 # 8822B programs run at IMEM 0x80000230 (after the vendor prologue); 8822C programs at 0x8003003c (after
 # the vendor IMEM entry stub, src/cpu8822c.h).
+# WSDR_FW_PREBUILT: a directory with the finished headers instead (Windows: no MIPS binutils there)
+if(WSDR_FW_PREBUILT)
+set(WSDR_FW_OUT ${WSDR_FW_PREBUILT})
+add_custom_target(wsdr_fw)
+else()
 find_program(MIPS_AS mipsel-linux-gnu-as REQUIRED)
 find_program(MIPS_LD mipsel-linux-gnu-ld REQUIRED)
 find_program(MIPS_OBJCOPY mipsel-linux-gnu-objcopy REQUIRED)
@@ -59,10 +65,12 @@ if(PROJECT_IS_TOP_LEVEL)
 else()
   add_custom_target(wsdr_fw DEPENDS ${WSDR_FW_HEADERS})
 endif()
+endif()
 
 # ---- the receive core: both chips (8822B and 8822C streamers), consumed by the tools and by apps ----
 add_library(wsdrcore STATIC src/rtlreg.cpp src/session.cpp src/la88xx.cpp src/cpu88xx.cpp src/c2h88xx.cpp
-            src/stream88xx.cpp src/cpu8822c.cpp src/stream_cu.cpp src/receiver.cpp src/usbmode.cpp)
+            src/stream88xx.cpp src/cpu8822c.cpp src/stream_cu.cpp src/receiver.cpp src/usbmode.cpp
+            src/ax8852a.cpp)
 target_include_directories(wsdrcore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src ${DEVOURER_DIR}/examples/common
                            ${WSDR_FW_OUT})
 target_link_libraries(wsdrcore PUBLIC devourer)

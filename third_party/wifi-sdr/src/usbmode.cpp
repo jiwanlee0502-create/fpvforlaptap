@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+// Changed 2026-12-11 for fpvforlaptap (fpvDROID on Windows laptops).
 #include "usbmode.h"
 
 #include <libusb.h>
@@ -79,11 +80,28 @@ Usb3Switch switch_mode(libusb_device_handle *h, bool usb3, std::string *detail, 
   return Usb3Switch::Requested;
 }
 
+// An RTL8852AU's (the value that brings it back at USB 3: USB23_SW_MODE 2, RSM_EN, NO_PDN_CHIPOFF, as above).
+Usb3Switch switch_ax(libusb_device_handle *h, std::string *detail) {
+  if (const int rc = libusb_claim_interface(h, 0))
+    return fail(detail, std::string("claim: ") + libusb_error_name(rc));
+  Reg r(h, false);
+  try {
+    const uint32_t pad = (r.r32(0xc4) & ~0x00fcff00u) | 0x000b0f00u;
+    try {
+      r.w32(0xc4, pad); // (the device disconnects: this write may not complete)
+    } catch (...) {
+    }
+  } catch (const std::exception &e) {
+    return fail(detail, e.what());
+  }
+  return Usb3Switch::Requested;
+}
+
 // The switch both ways: halmac's set_usb_mode_88xx (PAD_CTRL2 USB23_SW_MODE 2 = USB 3, 1 = USB 2), which
 // rtw88 uses for USB 2 -> 3 (plus its 0x10C3 write) and the vendor driver also for 3 -> 2.
 Usb3Switch request_mode(uint16_t pid, int bus, const std::string &port, bool usb3, std::string *detail,
                         bool force = false) {
-  if (pid != kPid8812bu)
+  if (pid != kPid8812bu && !(pid == kPid8852au && usb3))
     return Usb3Switch::Unsupported; // the 8822C is not switched (our 8812CU's efuse forbids it)
   libusb_context *ctx = nullptr;
   if (libusb_init(&ctx) != 0)
@@ -110,7 +128,7 @@ Usb3Switch request_mode(uint16_t pid, int bus, const std::string &port, bool usb
   if (const int rc = libusb_open(dev, &h); rc != 0)
     return fail(detail, std::string("open: ") + libusb_error_name(rc));
   std::unique_ptr<libusb_device_handle, void (*)(libusb_device_handle *)> h_guard(h, libusb_close);
-  return switch_mode(h, usb3, detail, force);
+  return pid == kPid8852au ? switch_ax(h, detail) : switch_mode(h, usb3, detail, force);
 }
 
 } // namespace

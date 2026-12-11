@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+// Changed 2026-12-11 for fpvforlaptap (fpvDROID on Windows laptops).
 #include "receiver.h"
 
 #include <algorithm>
@@ -114,9 +115,15 @@ void Receiver::open(uint16_t pid, const RxSettings &initial, int bus, const std:
   o.channel = p.channel;
   o.offset = p.offset;
   o.thermal_track = false; // no host register traffic while streaming
-  auto s = std::make_unique<Session>(_log);
+  const bool ax = pid == kPid8852au;
+  std::unique_ptr<Session> s;
   try {
-    s->open(o);
+    if (ax) {
+      _ax = std::make_unique<Ax8852a>(o);
+    } else {
+      s = std::make_unique<Session>(_log);
+      s->open(o);
+    }
   } catch (...) {
     set_state(RxState::Closed);
     throw;
@@ -125,7 +132,7 @@ void Receiver::open(uint16_t pid, const RxSettings &initial, int bus, const std:
     s->reg().set_cap(4); // the 8822C hangs on >= 4 KiB EP0 block transfers (notes/cu-custom-code.md)
   _oo = o;
   if (o.sys_fd < 0) { // reopen() finds this very device again, whatever bus/port (or none) was asked for
-    libusb_device *dev = libusb_get_device(s->handle());
+    libusb_device *dev = libusb_get_device(ax ? _ax->handle() : s->handle());
     uint8_t ports[8];
     const int np = libusb_get_port_numbers(dev, ports, sizeof ports);
     _oo.bus = libusb_get_bus_number(dev);
@@ -136,18 +143,19 @@ void Receiver::open(uint16_t pid, const RxSettings &initial, int bus, const std:
   _caps = {};
   _caps.pid = pid;
   _caps.cu = cu;
-  _caps.superspeed = s->superspeed();
-  _caps.chip = s->chip();
+  _caps.superspeed = ax ? _ax->superspeed() : s->superspeed();
+  _caps.chip = ax ? "RTL8852AU" : s->chip();
+  _caps.dc_filter = !ax;
   // USB 2 carries ~44 MB/s of C2H (5 MS/s); USB 3 carries 40 MS/s. The 8812CU and 8812EU are USB 2 only.
-  _caps.min_rate_sel = s->superspeed() && !cu ? 1 : 4;
+  _caps.min_rate_sel = _caps.superspeed && !cu ? 1 : 4;
   // Both streamers can also capture one bank at any rate, stop, ship and re-arm (gapped mode; on the
   // 8812CU measured at 10/20/40 MS/s: zero stale banks, ~36/22/12 % of the time sampled). An 8812BU on
   // USB 3 streams every rate up to 40 MS/s and runs 80 MS/s gapped (33 % sampled), on USB 2 too (6 %;
   // both measured, evidence/gapped-80msps.txt).
-  _caps.gapped_min_rate_sel = cu ? 1 : 0;
+  _caps.gapped_min_rate_sel = ax ? 6 : cu ? 1 : 0;
   _caps.paths = 2; // the 8822B streams kDmaBothPaths8822b (path B costs no extra USB bandwidth)
   _caps.gain_step = gain_step(cu);
-  _caps.gain_max = gain_max(cu);
+  _caps.gain_max = ax ? gain_of(Ax8852a::kTopIgi, false) : gain_max(cu);
   _hw_channel = centre;
   _hw_width = o.bw;
   _gen = g_gen_max.load(); // (the first run is numbered above every earlier one)
@@ -168,12 +176,13 @@ void Receiver::close() {
   stop();
   _open = false;
   _s.reset();
+  _ax.reset();
   std::lock_guard<std::mutex> l(_m);
   _st.state = RxState::Closed;
 }
 
 void Receiver::start(BankSink sink) {
-  if (!_s)
+  if (!_s && !_ax)
     throw std::logic_error("Receiver::start before open");
   if (_worker.joinable()) {
     {
@@ -266,6 +275,11 @@ void Receiver::reopen() {
   const Primary p = primary_for(_hw_channel, _hw_width);
   o.channel = p.channel;
   o.offset = p.offset;
+  if (_ax) {
+    _ax.reset();
+    _ax = std::make_unique<Ax8852a>(o);
+    return;
+  }
   _s.reset(); // the interface can be claimed once: release it before the new bring-up claims it
   auto s = std::make_unique<Session>(_log);
   s->open(o);
@@ -333,7 +347,7 @@ void Receiver::worker() {
     const double fs = rate_of(cur.rate_sel);
     const double centre = centre_of(ch);
     try {
-      if (ch != _hw_channel || width != _hw_width) {
+      if (!_ax && (ch != _hw_channel || width != _hw_width)) { // (an RTL8852AU's run does it)
         const Primary p = primary_for(ch, width);
         _s->tune(p.channel, width, p.offset);
         _hw_channel = ch;
@@ -473,7 +487,9 @@ void Receiver::worker() {
     };
     StreamStats ss;
     try {
-      ss = _caps.cu ? Stream8822c(*_s, c).run(on_bank, &_restart) : Stream8822b(*_s, c).run(on_bank, &_restart);
+      ss = _ax        ? _ax->run(ch, c, on_bank, &_restart)
+           : _caps.cu ? Stream8822c(*_s, c).run(on_bank, &_restart)
+                      : Stream8822b(*_s, c).run(on_bank, &_restart);
     } catch (const std::exception &e) {
       ss.error = e.what();
     }
@@ -499,7 +515,7 @@ void Receiver::worker() {
     RxState next = RxState::Starting;
     RxGaveUp gave_up = RxGaveUp::No;
     std::string why = "stream fault (restarting): " + ss.error;
-    if (!_s->reg().alive()) {
+    if (!(_ax ? _ax->alive() : _s->reg().alive())) {
       next = RxState::Lost;
       why = "adapter lost: " + ss.error;
     } else if (ss.wedged && !unwedge_tried) {

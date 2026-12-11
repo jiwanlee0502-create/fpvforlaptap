@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+// Changed 2026-12-11 for fpvforlaptap (fpvDROID on Windows laptops).
 // InOrderReader for WebAssembly builds that define WSDR_JS_BULKIN (bulkin88xx.h picks it): the stream's bulk-IN
 // reads are kept queued from JavaScript instead of through libusb.
 //
@@ -33,7 +34,7 @@ namespace wsdr {
 class InOrderReader {
 public:
   static constexpr int kLen = 16384;
-  InOrderReader(libusb_device_handle *, libusb_context *, int depth)
+  InOrderReader(libusb_device_handle *, libusb_context *, int depth, size_t /*size*/ = 0)
       : _depth(depth < 64 ? 64 : depth), _ring(_depth * 2), _done(_ring), _len(_ring), _status(_ring),
         _buf(static_cast<size_t>(_ring) * kLen) {}
   ~InOrderReader() { stop(); }

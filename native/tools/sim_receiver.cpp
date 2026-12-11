@@ -1,3 +1,4 @@
+// Changed 2026-12-11 for fpvforlaptap (fpvDROID on Windows laptops).
 // A stand-in for wsdr::Receiver that plays a recording back as a live, tunable 8812BU (kp_sim only).
 // The recording's VTX stays at its real frequency: tuning elsewhere moves it in the band, and a step far
 // from it shows only noise. Bank pacing is real time. Env: KP_SIM_FILE (.cs16, 40 MS/s; centred where its .json
@@ -215,9 +216,11 @@ void Receiver::worker() {
       for (size_t i = 0; i < lead; i++) clean[N + i] = next(pos, osc);
     }
     for (size_t i = 0; i < N; i++) {
-      const float re = clean[i].real() + 3 * nd(rng);  // a little noise so empty steps have a floor
-      const float im = clean[i].imag() + 3 * nd(rng);
-      const int ai = static_cast<int>(std::lround(re)), aq = static_cast<int>(std::lround(im));
+      // a little noise so empty steps have a floor (from the table: real time at 40 MS/s); clipped as the ADC clips,
+      // not wrapped round
+      xs ^= xs << 13, xs ^= xs >> 17, xs ^= xs << 5;
+      const auto adc = [](float v) { return std::clamp(static_cast<int>(v + (v < 0 ? -0.5f : 0.5f)), -2047, 2047); };
+      const int ai = adc(clean[i].real() + 3 * nb[(xs >> 3) & 4095]), aq = adc(clean[i].imag() + 3 * nb[(xs >> 17) & 4095]);
       const uint64_t li = static_cast<uint64_t>(ai & 0xFFF);
       const uint64_t lq = static_cast<uint64_t>(aq & 0xFFF);
       // path B (kDmaBothPaths8822b: I [35:24], Q [47:36]) = j * A / 2, `lead` samples on, plus its own noise

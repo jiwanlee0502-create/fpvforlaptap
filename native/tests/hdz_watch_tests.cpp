@@ -1,3 +1,4 @@
+// Changed 2026-12-11 for fpvforlaptap (fpvDROID on Windows laptops).
 // kp_hdz_watch_tests: one HDZero watch's decoder (radio/hdz_watch.h) as the radio runs it, on the synthetic
 // transmitter (tools/hdz_tx.h): the adapter's banks in at the adapter's pace, pictures out of its threads (ctest:
 // "hdz_watch"). Built with the radio only: it packs the samples as the adapter's stream has them (wifi-sdr
@@ -27,6 +28,7 @@
 
 #include "hdz_tx.h"
 #include "hdz_watch.h"
+#include "ax8852a.h"
 #include "stream88xx.h"
 
 using namespace kp;
@@ -408,8 +410,59 @@ static void the_status_says_the_pictures_shape() {
   CHECK(json_of().find("\"aspect\"") == std::string::npos);
 }
 
+// What an RTL8852AU puts into its samples by itself (wsdr::OwnNoise): a DC and a tone of its clock go, the signal
+// stays, and a sample at the ADC's limit does not come out at the other one.
+static void the_rtl8852aus_own_noise() {
+  wsdr::OwnNoise own;
+  std::vector<uint64_t> w(kBank);
+  const auto field = [](double v, int k) {
+    return (static_cast<uint64_t>(std::lround(std::min(std::max(v, -2048.0), 2047.0))) & 0xfff) << 12 * k;
+  };
+  const auto a_i = [&](size_t i) { return wsdr::la_i(w[i]); };
+  const auto b_q = [&](size_t i) { return wsdr::la_q(w[i] >> 24); };
+  int worst = 0;
+  for (int bank = 0; bank < 100; bank++) {
+    std::vector<double> sig(kBank);
+    for (size_t i = 0; i < kBank; i++) {
+      const double at = static_cast<double>(bank) * kBank + i;
+      sig[i] = 500 * std::sin(0.31 * at);
+      const double tone = 40 * std::cos(3.14159265358979 / 4 * static_cast<double>(i % 8));
+      w[i] = field(sig[i] + 80, 0) | field(0, 1) | field(0, 2) | field(sig[i] - 60 + tone, 3);
+    }
+    if (bank == 99) w[77] = field(-2048, 0) | field(0, 1) | field(0, 2) | field(2047, 3);
+    own.take_off(w.data(), w.size());
+    for (size_t i = 0; i < kBank && bank == 99; i++)
+      if (i != 77)
+        worst = std::max({worst, std::abs(a_i(i) - static_cast<int>(sig[i])), std::abs(b_q(i) - static_cast<int>(sig[i]))});
+  }
+  CHECK(worst <= 4);
+  CHECK(a_i(77) == -2048 && b_q(77) > 2000);
+}
+
+// The gain an RTL8852AU takes (wsdr::Agc): a transmitter of any strength ends up neither clipped nor small, the gain
+// then stays there, and it comes back when the transmitter has gone.
+static void the_rtl8852aus_gain() {
+  for (const float step_db : {6.5f, 8.f, 9.f})
+    for (float level = 30; level < 2e5f; level *= 1.3f) {  // rms counts at the highest gain, if nothing were clipped
+      wsdr::Agc agc;
+      std::chrono::steady_clock::time_point t{};
+      const auto size = [&] {
+        return std::min(2600.f, std::hypot(12.f, level * std::pow(10.f, -step_db * agc.down() / wsdr::Agc::kStep / 20)));
+      };
+      int late = 0;
+      for (int ms = 0; ms < 5000; ms++, t += std::chrono::milliseconds(1)) late += agc.bank(size() * size(), t) && ms > 2000;
+      CHECK(late == 0);
+      CHECK(size() <= wsdr::Agc::kLoud || agc.down() == wsdr::Agc::kMost);
+      CHECK(size() >= wsdr::Agc::kQuiet || agc.down() == 0);
+      for (int ms = 0; ms < 2000; ms++, t += std::chrono::milliseconds(1)) agc.bank(24 * 24, t);
+      CHECK(agc.down() == 0);
+    }
+}
+
 int main(int argc, char **argv) {
   g_verbose = argc > 1 && std::strcmp(argv[1], "-v") == 0;
+  the_rtl8852aus_own_noise();
+  the_rtl8852aus_gain();
   a_watch_not_yet_begun();
   the_status_says_each_modes_rate();
   a_vtx_in_a_mode_not_decoded();

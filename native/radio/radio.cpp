@@ -1,3 +1,4 @@
+// Changed 2026-12-11 for fpvforlaptap (fpvDROID on Windows laptops).
 #include "radio.h"
 
 #include <algorithm>
@@ -85,7 +86,7 @@ bool Radio::dead() const {
   return _dead;
 }
 
-void Radio::open(int fd) {
+void Radio::open(int fd, uint16_t pid) {
   close();
   auto log = std::make_shared<Logger>();
   auto rx = std::make_unique<wsdr::Receiver>(log);
@@ -97,7 +98,7 @@ void Radio::open(int fd) {
   s.gain_db = GainControl::kHigh;
   s.depth = posted_transfers(false);  // (no watch's stream yet)
   KP_LOGI("radio: opening adapter (%s)", fd >= 0 ? "Android fd" : "bus scan");
-  rx->open(wsdr::kPid8812bu, s, -1, {}, fd);
+  rx->open(pid, s, -1, {}, fd);
   const auto caps = rx->caps();
   KP_LOGI("radio: %s, USB %s, fastest continuous rate %.1f MS/s", caps.chip.c_str(), caps.superspeed ? "3" : "2",
           wsdr::Receiver::rate_of(caps.min_rate_sel) / 1e6);
@@ -132,6 +133,7 @@ void Radio::open(int fd) {
   _decq.reset_dropped();
   _gate.reset();
   _faults_seen = 0;
+  _dc_filter = caps.dc_filter;
   _started = false;
   _dsp = std::thread([this] { dsp_loop(); });
   _decoder = std::thread([this] { decode_loop(); });
@@ -628,7 +630,7 @@ void Radio::handle_watch(Bank &b) {
   measure_snr(_iq, b.fs, b.shift_hz);  // path A, as without combining
   record_bank(b);
   // the chip's DC filter undone on each path in use, ahead of the combiner
-  _repair.bank({b.fs, b.shift_hz, _gain.asked_db()}, t, _iq, both_paths() ? &path_b(b) : nullptr);
+  if (_dc_filter) _repair.bank({b.fs, b.shift_hz, _gain.asked_db()}, t, _iq, both_paths() ? &path_b(b) : nullptr);
   combine_antennas(b, gap, t);
   demod_for_decoder(gap, b.t_sampled);
 }

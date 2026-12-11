@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+// Changed 2026-12-11 for fpvforlaptap (fpvDROID on Windows laptops).
 // Bulk-IN EP 0x84 reader for the C2H streamers: a ring of async transfers reaped strictly in
 // submission order (one transfer = one C2H packet), so packets come back in the order the chip sent them.
 #pragma once
@@ -7,6 +8,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdio>
 #include <deque>
 #include <stdexcept>
 #include <string>
@@ -39,8 +41,9 @@ public:
   // Fewest transfers a ring runs with when usbfs memory runs short (the 8812BU's default below 20 MS/s).
   static constexpr size_t kMinDepth = 64;
 
-  InOrderReader(libusb_device_handle *h, libusb_context *ctx, int depth)
-      : _h(h), _ctx(ctx), _want(static_cast<size_t>(std::max(depth, 1))) {}
+  // size: of each transfer, a multiple of the endpoint's packets (1024 bytes at most)
+  InOrderReader(libusb_device_handle *h, libusb_context *ctx, int depth, size_t size = 16384)
+      : _h(h), _ctx(ctx), _want(static_cast<size_t>(std::max(depth, 1))), _size(size) {}
   ~InOrderReader() { stop(); }
 
   // Posts the ring. The kernel caps the memory of all posted usbfs transfers system-wide
@@ -48,10 +51,16 @@ public:
   // the submit fails with NO_MEM, and the ring runs with what it got, if that is kMinDepth or more
   // (MEASURED: depth 1200 alone, or 768 next to an 8812CU streaming with 256, hit it).
   void start() {
+#ifdef _WIN32
+    // WinUSB queues and hands on its transfers itself, too slowly for 40 MS/s; RAW_IO passes them straight to the
+    // USB stack (their size is a multiple of the packet's, as it asks)
+    if (const int rc = libusb_endpoint_set_raw_io(_h, 0x84, 1))
+      std::fprintf(stderr, "bulk-IN: no RAW_IO (%s)\n", libusb_error_name(rc));
+#endif
     _slots.resize(_want); // (after stop(): no transfer points into _slots any more)
     for (size_t i = 0; i < _slots.size(); i++) {
       Slot &s = _slots[i];
-      s.buf.resize(16384);
+      s.buf.resize(_size);
       s.x = libusb_alloc_transfer(0);
       if (!s.x)
         throw std::runtime_error("libusb_alloc_transfer");
@@ -161,7 +170,7 @@ private:
 
   libusb_device_handle *_h;
   libusb_context *_ctx;
-  size_t _want;
+  size_t _want, _size;
   std::vector<Slot> _slots;
   std::deque<size_t> _fifo;
 };

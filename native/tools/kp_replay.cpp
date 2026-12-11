@@ -1,3 +1,4 @@
+// Changed 2026-12-11 for fpvforlaptap (fpvDROID on Windows laptops).
 // kp_replay: run fpvDROID's scanner DSP and video decoder over a recording (.cs16 + .json from wsdr_probe,
 // or .sigmf-data + .sigmf-meta) and print lock numbers. The bench for lock robustness.
 //
@@ -52,6 +53,10 @@
 #include <random>
 #include <string>
 #include <vector>
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#endif
 
 #include "dc_restore.h"
 #include "log.h"
@@ -159,6 +164,9 @@ private:
 };
 
 int main(int argc, char **argv) {
+#ifdef _WIN32
+  _setmode(_fileno(stdout), _O_BINARY);  // --frames: pixels, not text
+#endif
   std::string file;
   double offset = NAN, start = 0, seconds = 0, cnr = 0, fs_asked = 40e6, mix = 0, flash = 0, fade_every = 0;
   size_t loop = 0;

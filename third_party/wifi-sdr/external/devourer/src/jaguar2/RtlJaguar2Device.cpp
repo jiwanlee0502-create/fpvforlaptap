@@ -1,3 +1,4 @@
+// Changed 2026-12-11 for fpvforlaptap (fpvDROID on Windows laptops).
 #include "RxFilter.h"
 #include "RtlJaguar2Device.h"
 #include "PktBufWindow.h"
@@ -98,12 +99,21 @@ void RtlJaguar2Device::bring_up(SelectedChannel channel) {
    * cut-independent 8821C write both run here, ahead of power_on(). A timed-
    * out MDIO row is retried once as a whole table; rtw88 only warns on it. */
   _pcie_quiesced = false; /* a new session re-arms the chip; teardown must run again */
+  _hal.read_chip_version();
   if (!_device.is_usb()) {
-    _hal.read_chip_version();
     if (!_macinit.pcie_phy_cfg(_hal.chip_version().cut) &&
         !_macinit.pcie_phy_cfg(_hal.chip_version().cut))
       _logger->warn("RtlJaguar2Device: PCIe interface-PHY MDIO table incomplete "
                     "after retry — continuing (rtw88 warns here too)");
+  } else if (_variant == jaguar2::ChipVariant::C8822B &&
+             _hal.chip_version().cut == 3) {
+    /* fpvDROID: the USB counterpart, rtw88's usb3_param_8822b (rtw_usb_phy_cfg
+     * at probe): USB3 PHY register 0x01 = 0xA841, D cut only. Without it a
+     * D-cut dongle (TP-Link Archer T3U, 2357:012d) fell off the bus at USB 3:
+     * 77 bring-ups of 87 while the RF tables went in, the rest within seconds. */
+    _device.rtw_write8(0xff0d, 0x41);
+    _device.rtw_write8(0xff0e, 0xa8);
+    _device.rtw_write8(0xff0c, 0x80 | 0x01);
   }
   for (int attempt = 0; attempt < kBringupTries && !fw_ok; attempt++) {
     if (attempt > 0)

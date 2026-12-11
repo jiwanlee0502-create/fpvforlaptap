@@ -1,3 +1,4 @@
+// Changed 2026-12-11 for fpvforlaptap (fpvDROID on Windows laptops).
 // fpvDROID radio: one RTL8812BU (wifi-sdr Receiver) + a DSP thread, for two systems: analog FPV and HDZero. Modes:
 //   scan   - sweep the analog FPV bands at 40 MS/s, list pilots (humps that pass a sync check); then try HDZero's
 //            channels where the sweep saw something wide (a lock of the decoder's front end), into the same list
@@ -57,9 +58,9 @@ public:
   Radio(const Radio &) = delete;
   Radio &operator=(const Radio &) = delete;
 
-  // fd >= 0: the adapter behind this usbfs fd (Android); fd < 0: the first 8812BU on the bus (desktop).
+  // fd >= 0: the adapter behind this usbfs fd (Android); fd < 0: the first adapter of this kind on the bus (desktop).
   // Blocking (~5 s chip bring-up). Throws std::exception with a user-presentable message.
-  void open(int fd);
+  void open(int fd, uint16_t pid = 0xb812);
   void close();
   bool is_open() const;
   bool superspeed() const;
@@ -301,6 +302,7 @@ private:
   // Blind spot repair: the adapter's DC filter undone, each path's samples by a stage of their own. Its setters
   // are for any thread, the rest is this thread's (blind_spot_repair.h).
   BlindSpotRepair _repair;
+  bool _dc_filter = true;  // the adapter has that filter (RxCaps::dc_filter)
   // two-antenna video
   std::atomic<Diversity> _diversity{Diversity::Off};
   Diversity _bank_diversity = Diversity::Off;  // _diversity as the bank in hand took it (take_diversity)

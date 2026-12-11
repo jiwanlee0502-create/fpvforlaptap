@@ -1,3 +1,4 @@
+// Changed 2026-12-11 for fpvforlaptap (fpvDROID on Windows laptops).
 #include "thread_placement.h"
 
 #include <algorithm>
@@ -7,18 +8,28 @@
 #include <string>
 #include <vector>
 
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#else
 #include <sched.h>
 #include <sys/resource.h>
 #include <unistd.h>
+#endif
 
 #include "log.h"
 
 namespace kp {
 
 void boost_thread(const char *what) {
+#ifdef _WIN32
+  const bool ok = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
+  KP_LOGI("radio: %s thread priority highest: %s", what, ok ? "ok" : "refused");
+#else
   const int tid = static_cast<int>(gettid());
   const int rc = setpriority(PRIO_PROCESS, tid, -10);
   KP_LOGI("radio: %s thread %d nice -10: %s", what, tid, rc == 0 ? "ok" : "refused");
+#endif
 }
 
 #if defined(__linux__)

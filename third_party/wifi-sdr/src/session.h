@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+// Changed 2026-12-11 for fpvforlaptap (fpvDROID on Windows laptops).
 // Device session: open + claim the adapter, bring it up with devourer (power, firmware, MAC/BB/RF
 // tables, calibration, channel), then hand out raw register access for the SDR work.
 // Teardown order is devourer's DeviceSession contract: radio -> interface -> handle -> context.
@@ -20,6 +21,7 @@ constexpr uint16_t kRealtekVid = 0x0bda;
 constexpr uint16_t kPid8812bu = 0xb812;
 constexpr uint16_t kPid8812cu = 0xc812;
 constexpr uint16_t kPid8812eu = 0xa81a; // RTL8812EU (RTL8822E): runs the 8822C code unchanged (notes/cu-custom-code.md)
+constexpr uint16_t kPid8852au = 0x8832; // RTL8852AU: no Session, but ax8852a.h
 // The Jaguar3 adapters (8822C, 8822E): the 8822C LA dialect, loader, streamer and gain map throughout.
 inline bool jaguar3_pid(uint16_t pid) { return pid == kPid8812cu || pid == kPid8812eu; }
 
@@ -34,6 +36,7 @@ inline constexpr UsbAlias kUsbAliases[] = {
     {0x2357, 0x0138, kPid8812bu}, // TP-Link Archer T3U Plus
     {0x2357, 0x0115, kPid8812bu}, // TP-Link Archer T4U v3 (tested in gilankpam/kepyur)
     {0x2357, 0x012d, kPid8812bu}, // TP-Link Archer T3U (the same chip; not yet tested)
+    {0x2357, 0x013f, kPid8852au}, // TP-Link Archer TX20U Plus
 };
 
 // The Realtek pid a USB descriptor stands for: its own pid under 0bda, an alias's, else 0.
@@ -72,6 +75,9 @@ struct OpenError : std::runtime_error {
   enum Kind { NotFound, Permission, Busy, Other } kind;
   OpenError(Kind k, const std::string &what) : std::runtime_error(what), kind(k) {}
 };
+
+// The adapter o asks for (pid, bus, port), found on the bus and opened. Throws OpenError.
+libusb_device_handle *open_adapter(libusb_context *ctx, const OpenOpts &o);
 
 class Session {
 public:

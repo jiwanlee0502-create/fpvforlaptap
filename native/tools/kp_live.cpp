@@ -1,3 +1,4 @@
+// Changed 2026-12-11 for fpvforlaptap (fpvDROID on Windows laptops).
 // kp_live: fpvDROID's radio (scan / watch / stream test) on the desktop with the adapter plugged in.
 //   kp_live --scan [--frames]               scan, then watch the strongest pilot
 //   kp_live --watch 5769 [--frames]         watch one frequency (MHz); --hdz: as HDZero (960 x 720 frames)
@@ -5,7 +6,7 @@
 //   kp_live --sweep 5635 5955               the spectrum page's sweep (MHz): the band picture every second
 //   options: --offset-tune (hardware centre beside the pilot), --diversity (antennas A + B combined; their numbers
 //   printed every second), --best (the cleaner of A and B alone, the same numbers), --msps 20 (watch at 20 MS/s
-//   instead of 40), --comb (comb filter), --smooth (lines)
+//   instead of 40), --comb (comb filter), --smooth (lines), --ax (an RTL8852AU: the Archer TX20U Plus)
 //   ... --frames | ffplay -f rawvideo -pixel_format rgb0 -video_size 720x484 -framerate 60 -fflags nobuffer -i -
 //   (HDZero: -video_size 960x720; a scan may watch either, and --frames writes what it watches)
 //   KP_HDZ_PIN=1|0 puts HDZero's front-end thread on the fastest core always / never (radio.h set_hdz_pin)
@@ -28,6 +29,7 @@ int main(int argc, char **argv) {
   double mhz = 5769, secs = 60, lo = 5635, hi = 5955;
   int rate = 1, watch_rate = 1;
   bool frames = false, offset = false;
+  uint16_t pid = 0xb812;
   Kind kind = Kind::Analog;
   Diversity diversity = Diversity::Off;
   PictureOpts pic;
@@ -45,17 +47,20 @@ int main(int argc, char **argv) {
     else if (k == "--msps" && i + 1 < argc) watch_rate = std::atoi(argv[++i]) == 20 ? 2 : 1;
     else if (k == "--comb") pic.comb = true;
     else if (k == "--smooth") pic.smooth_lines = true;
+    else if (k == "--ax") pid = 0x8832;
     else if (k == "--strips") pic.strips = true;  // low latency (the app's Vsync off): pictures in strips
     else if (k == "-v") set_log_debug(true);
     else {
       std::fprintf(stderr, "usage: kp_live [--scan | --watch MHZ [--hdz] | --test RATE_SEL SECONDS | --sweep LO HI] [--frames] [-v]\n"
-                   "        [--offset-tune] [--diversity | --best] [--msps 20|40] [--comb] [--smooth] [--strips]\n");
+                   "        [--offset-tune] [--diversity | --best] [--msps 20|40] [--comb] [--smooth] [--strips] [--ax]\n");
       return 2;
     }
   }
   std::signal(SIGINT, [](int) { g_stop = true; });
   std::signal(SIGTERM, [](int) { g_stop = true; });
+#ifdef SIGPIPE
   std::signal(SIGPIPE, [](int) { g_stop = true; });
+#endif
   Radio radio([&](const Frame &f) {
     if (frames && f.finished()) {  // (with --strips: once a picture's last strip is in)
       std::fwrite(f.data, 1, static_cast<size_t>(f.width) * f.height * 4, stdout);
@@ -71,7 +76,7 @@ int main(int argc, char **argv) {
   if (const char *e = std::getenv("KP_DC")) radio.set_blind_spot_repair_debug(*e != '0');
   if (const char *e = std::getenv("KP_HDZ_PIN")) radio.set_hdz_pin(std::atoi(e));
   try {
-    radio.open(-1);
+    radio.open(-1, pid);
   } catch (const std::exception &e) {
     std::fprintf(stderr, "open failed: %s\n", e.what());
     return 1;

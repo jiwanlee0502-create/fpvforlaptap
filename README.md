@@ -1,211 +1,135 @@
-# fpvDROID
+# fpvforlaptap
 
-fpvDROID turns an Android phone into an FPV video receiver for spectating, analog and HDZero. Plug a cheap USB
-Wi-Fi adapter with the RTL8812BU chip into the phone, pick a 5.8 GHz channel or let the app scan for one, and watch
-the camera's picture: analog in colour (NTSC and PAL), HDZero at 960 × 720 (or its 90 fps, narrow-band and 1080p30 modes) with the
-pilot's OSD.
+**와이파이 동글 하나로 노트북에서 FPV 드론 영상을 보는 무료 윈도우 프로그램**이에요.
+고글이 없어도 5.8GHz 아날로그와 HDZero 영상을 보고 녹화할 수 있어요.
 
-It is a fork of [kepyur](https://github.com/gilankpam/kepyur) with a new menu, a spectrum analyser, more picture
-processing and lower latency. [What changed since kepyur](#what-changed-since-kepyur) lists all of it.
+## [⬇️ 프로그램 다운로드](https://github.com/jiwanlee0502-create/fpvforlaptap/releases/latest/download/fpvforlaptap.zip)
 
-![The Channel tab, with the live picture in the preview at the bottom left](https://github.com/user-attachments/assets/cc0854fc-a584-41cc-8557-2596b854e0a5)
+![왼쪽에는 채널 메뉴, 오른쪽에는 시험용 영상이 나온 fpvforlaptap 화면](docs/screen.jpg)
 
-## What you need
+- **아날로그**(NTSC, PAL)와 **HDZero** 영상 보기
+- 켜져 있는 드론을 찾아 주는 **자동 스캔**
+- 보던 영상을 그대로 저장하는 **MP4 녹화**
+- 안테나 두 개 중 잘 잡히는 쪽을 골라 쓰는 **다이버시티**
+- 영상을 받는 대로 바로 그려서 **지연을 줄인 화면**
 
-- A phone with Android 10 or later and a USB-C port that does USB 3.
-- A USB 3 Wi-Fi adapter with the Realtek RTL8812BU chip. A cheap generic one works: fpvDROID is developed with
-  [this Comfast one from AliExpress](https://www.aliexpress.com/item/1005007123363018.html) (antenna version).
-- A USB 3 OTG adapter or cable between the two. Video needs USB 3, and the app tells you when the link is only USB 2.
+## 쓸 수 있는 동글
 
-The app accepts an adapter that reports Realtek's own USB ID for the chip (`0bda:b812`), as the Comfast does, or
-one of TP-Link's Archer T4U v3, T3U and T3U Plus. The two T3U models are untested so far. Reports are welcome.
+와이파이 칩셋 **두 가지를 모두 지원해요.** 새로 추가한 **RTL8852AU**도, 기존 칩셋인 **RTL8812BU**도 쓸 수 있어요.
 
-fpvDROID has been tested on a Pixel 8 Pro, a Pixel 7a and an LG G7+. The adapter takes the phone's USB-C port, so the
-phone cannot charge by cable while you watch.
+| 칩셋 | 동글 | USB ID | 확인 |
+|---|---|---|:-:|
+| **RTL8852AU** (새로 추가) | TP-Link Archer TX20U Plus | `2357 013F` | ✅ |
+| **RTL8812BU** (기존) | TP-Link Archer T3U | `2357 012D` | ✅ |
+| **RTL8812BU** (기존) | TP-Link Archer T3U Plus | `2357 0138` | |
+| **RTL8812BU** (기존) | TP-Link Archer T4U v3 | `2357 0115` | |
+| **RTL8812BU** (기존) | Comfast 등 다른 RTL8812BU 동글 | `0BDA B812` | |
 
-It shows analog video and HDZero. HDZero support is new: it is kepyur's decoder, and in fpvDROID it has so far been
-tried on one phone (a Pixel 8 Pro) with a real VTX. DJI and Walksnail signals appear on the Spectrum tab, but the app
-cannot decode them.
+- ✅는 이 프로그램으로 실제 드론 영상을 받아 본 동글이에요.
+- 이름이 같아도 USB ID가 다르면 쓸 수 없어요. USB ID는 아래 2단계에서 볼 수 있어요.
+- DJI와 Walksnail 영상은 볼 수 없어요.
 
-## Install
+## 설치하기
 
-Download [`fpvdroid.apk`](https://github.com/Auburn/fpvDROID/releases/latest/download/fpvdroid.apk) from the
-[latest release](https://github.com/Auburn/fpvDROID/releases/latest) and open it on the phone. A newer release
-installs over it and keeps your settings.
+**필요한 것:** 윈도우 10 또는 11(64비트) 노트북, USB 3 포트, 위 표에 있는 동글
 
-For changes that are not in a release yet, the [main pre-release](https://github.com/Auburn/fpvDROID/releases/tag/main-latest)
-has `fpvdroid-main.apk`, rebuilt on every change to `main`. It is signed with the same key as the releases, so you
-can move between the two and keep your settings.
+### 1단계. 프로그램 받기
 
-APKs from before version 0.1.0 were each signed with a different key. If one of those is on the phone, or a
-fpvDROID you built yourself, uninstall it first (its settings go with it). An older kepyur build is a separate app
-and stays installed until you remove it.
+1. [프로그램 다운로드](https://github.com/jiwanlee0502-create/fpvforlaptap/releases/latest/download/fpvforlaptap.zip)를 눌러 `fpvforlaptap.zip`을 받아요.
+2. 받은 파일을 오른쪽 클릭하고 **압축 풀기**를 눌러요.
 
-## Watching
+### 2단계. 동글 드라이버 바꾸기 (처음 한 번만)
 
-1. Plug the adapter into the phone and open fpvDROID. When Android asks whether the app may use the adapter,
-   allow it.
-2. Give it a few seconds: the adapter switches to USB 3 and the radio starts. The line at the top of the menu
-   says what is going on.
-3. On the Channel tab, pick a band and a channel, or press Scan to look for video on every channel. For an HDZero
-   VTX, set System to HDZero first (a scan finds HDZero by itself, and switches to it).
-4. Tap the small picture at the bottom left. The menu closes and the picture fills the screen.
+> ⚠️ 드라이버를 바꾼 동글로는 **인터넷을 쓸 수 없어요.** 나중에 [되돌릴 수 있어요](#동글을-다시-와이파이로-쓰기).
 
-To get the menu back, press Back, or tap the picture and then the MENU button that shows for three seconds.
-The app remembers your channel for next time.
+1. 동글을 허브 없이 노트북의 **USB 3 포트**에 꽂아요.
+2. [zadig.akeo.ie](https://zadig.akeo.ie)에서 **Zadig**를 받아 실행해요.
+3. 위쪽 메뉴에서 **Options**를 누르고 **List All Devices**를 눌러요.
+4. 가운데 목록에서 동글을 골라요. 아래쪽 **USB ID**가 위 표와 같은지 꼭 확인하세요.
+   **키보드나 마우스 같은 다른 장치를 고르면 그 장치가 작동을 멈춰요.**
+5. 화살표 오른쪽 칸을 **WinUSB**로 두고 **Replace Driver**를 눌러요. (**Install Driver**라고 나오기도 해요.)
+6. 1~2분 뒤에 **successfully**라는 말이 나오면 끝이에요.
 
-![The picture full screen, with the menu closed](https://github.com/user-attachments/assets/28cd3f45-ae23-4ec9-ac07-b7fb460637e5)
+### 3단계. 실행하기
 
-## Features
+1. 압축을 푼 폴더에서 **fpvforlaptap.exe**를 더블클릭해요.
+2. **Windows의 PC 보호** 창이 뜨면 **추가 정보**를 누르고 **실행**을 눌러요. 개인이 만들어서 서명이 없는 프로그램이라 뜨는 창이에요.
+3. 10초쯤 기다리면 동글이 준비돼요.
 
-### Spectrum
+## 영상 보기
 
-![The Spectrum tab during a sweep, with a DJI signal, an analog one and two Wi-Fi networks](https://github.com/user-attachments/assets/75744b8d-fa79-4152-b092-8f783b886e94)
+1. 드론을 켜요.
+2. **스캔**을 누르면 드론을 찾아서 영상을 보여 줘요. 채널을 알고 있으면 직접 눌러도 돼요.
+3. 영상을 더블클릭하면 전체 화면이 돼요.
 
-- A spectrum analyser that sweeps 5635 to 5955 MHz (5340 to 5640 MHz for Lowband) about every two seconds.
-- The channels of the chosen band sit under the graph. Those with a signal are lit and listed, and tapping an
-  analog one tunes it.
-- The marks can switch from the analog bands to the channels of DJI (V1/V2, O3, O4) or HDZero (its Raceband or
-  Lowband). Walksnail Avatar uses the DJI V1/V2 channels.
-- The sweep recognises DJI, HDZero and other digital signals and names them, whichever channels are marked.
-- It marks 5 GHz Wi-Fi networks, the most common thing in the way at 5.8 GHz, and says whether each is in use
-  or idle.
+## 녹화하기
 
-### HDZero
+**녹화** 버튼이나 **R** 키를 누르면 시작하고, 한 번 더 누르면 저장돼요.
 
-- Set System on the Channel tab to HDZero to watch an HDZero VTX. The tab then offers HDZero's own two bands, as
-  its goggles do: Raceband (R1–R8, E1, F1, F2 and F4) and Lowband (L1–L8, for a VTX with its low band unlocked).
-  Scan finds HDZero on those channels by itself, and its chips say "HDZ".
-- The picture is 960 × 720 at 60 frames a second, 720 × 536 at 90 with the VTX set to 540p90 or its crop, 720 × 536
-  at 60 in the narrow band (540p60), or 1440 × 1080 at 30 with it set to 1080p30; the app tells which by itself and
-  says it on the status line. 960x720p60, 540p90 and 540p60 (a Nano 90's settings) are kepyur's work and have not
-  been tried here on a real VTX. The VTX's other modes (720p30 and 50, 1080p24) are not decoded yet: the app shows
-  no picture then, and the status line says which mode the VTX is in.
-- The picture is shown at the aspect ratio the VTX says its camera has, as the goggles show it: 4:3, or 16:9 for a
-  widescreen camera (1080p30 always is). The View tab's aspect ratio is for analog cameras.
-- The flight controller's OSD is drawn over the picture as the HDZero goggles lay it out (the Picture tab's HDZero
-  OSD turns it off). Over a 4:3 picture its characters are narrower than on the goggles, which draw it across their
-  whole 16:9 screen.
-- On a weak signal the picture keeps coming, more and more speckled, until the signal is really gone (kepyur's
-  decoder froze about 8 dB earlier); parts that are noise alone are left out, so the last good picture stays there.
-- With Vsync off the picture is drawn in strips as it is decoded, as analog's is: on kepyur's phone that brought the
-  picture about 10 ms sooner (not measured with this app yet).
-- Diversity works with HDZero too: Combine joins the two antennas carrier by carrier, Best uses the stronger one
-  while the one in use is weak.
-- Gain on automatic follows the signal's level, as the HDZero decoder wants.
-- The decoder is kepyur's, which runs on five threads and needs a fast phone: the app says so if it cannot keep up.
-- On the Spectrum tab, tapping a signal recognised as HDZero, or an HDZero channel with HDZero's channels marked,
-  watches it.
+- **녹화 폴더** 버튼을 누르면 저장된 영상을 볼 수 있어요. (동영상 › fpvforlaptap 폴더)
+- 드론을 켜기 전에 눌러 두면 영상이 나올 때부터 녹화해요.
+- 1분에 50MB쯤 쓰고, 소리는 녹음되지 않아요.
 
-### View
+## 단축키
 
-![Goggles mode: the picture twice, side by side](https://github.com/user-attachments/assets/1ad18927-f2cb-4136-98bc-c92292cdff04)
-
-- Aspect ratio: an analog camera's, 4:3 or 16:9 for a widescreen one. HDZero takes the VTX's.
-- Scaling: fit the whole picture with black bars, stretch it to the screen, or crop it to fill the screen.
-- Goggles: two pictures side by side, one for each eye in goggles that hold a phone. Sliders for size, eye
-  spacing and horizontal and vertical offset line the two pictures up with the lenses.
-
-While you drag the size slider or a goggles slider, the menu steps aside so you can judge the change on the
-picture.
-
-### Picture
-
-![The Picture tab](https://github.com/user-attachments/assets/c7535d96-0799-4dd8-b872-f7562868b1b9)
-
-| Setting | What it does | Default |
-|---|---|---|
-| Comb filter | A sharper picture with no rainbow fringes on text and fine detail. Off saves processing | On |
-| Smooth lines | A steady picture with clean diagonals instead of stair steps | On |
-| Max screen Hz | Holds the screen at its fastest refresh rate | On |
-| Vsync | Shows only complete pictures. Off, each part of the picture is drawn as soon as it is decoded | Off |
-| HDZero OSD | The flight controller's OSD over an HDZero picture | On |
-
-Neither of the first two adds delay.
-
-The decoder shows NTSC and PAL in colour, and drops to black and white when the colour signal is too weak. It
-holds the picture on a signal too weak for its sync pulses to be found, and on a transmitter whose sync levels
-jump when a light flashes in the picture.
-
-The last two settings are about delay. With Vsync off, on phones whose graphics allow it, the app draws
-straight into the buffer the screen is showing.
-
-#### Measured latency
-
-On a Pixel 8 Pro with its screen at 120 Hz and the default settings (Max screen Hz on, Vsync off)
-Tested using a 240fps recording, glass to screen latency using a flashing LED
-
-| Measured | Result |
+| 키 | 하는 일 |
 |---|---|
-| The picture starts to change | 13 ms |
-| Half the picture has changed | 22 ms |
+| `Tab` 또는 오른쪽 클릭 | 메뉴 숨기기, 보이기 |
+| `F11` 또는 더블클릭 | 전체 화면 (나갈 때는 `Esc`) |
+| `←` `→` | 채널 바꾸기 |
+| `↑` `↓` | 밴드 바꾸기 |
+| `1` ~ `8` | 채널 번호 |
+| `S` | 스캔 |
+| `R` | 녹화 시작, 멈추기 |
 
-### Signal
+## 잘 안 될 때
 
-![The Signal tab with diversity on](https://github.com/user-attachments/assets/6f0a17e9-bf18-470c-b22b-f7a6ea7efb9b)
+| 이럴 때 | 이렇게 해 보세요 |
+|---|---|
+| "동글이 없어요" | 위 표에 있는 동글인지 확인하고, 다른 USB 3 포트에 꽂아 보세요. |
+| "드라이버를 바꿔야 해요" | 2단계를 해 주세요. |
+| "USB 2로 연결됐어요" | 허브를 빼고, 안쪽이 파란색이거나 SS라고 적힌 USB 3 포트에 꽂아 보세요. |
+| "동글을 열지 못했어요" | 동글을 뽑았다가 다시 꽂아 보세요. |
+| Zadig 목록에 동글이 없어요 | 동글이 CD 드라이브로 잡혔을 수 있어요. 동글 회사의 와이파이 드라이버를 먼저 설치하고, 다시 꽂은 다음 2단계를 해 보세요. |
+| 스캔해도 영상이 안 나와요 | 한 번 더 스캔하거나 채널을 직접 눌러 보세요. |
+| 영상이 자주 끊겨요 | 노트북 전원을 연결하고, **수신 › 샘플 속도**를 20 MS/s로 낮춰 보세요. |
+| 화면에 가로로 어긋난 줄이 보여요 | **화면 › 수직 동기**를 켜 보세요. 대신 영상이 조금 늦어져요. |
+| MFPlat.DLL이 없다고 나와요 | 윈도우 N 또는 KN 버전이에요. 윈도우 설정의 **선택적 기능**에서 **미디어 기능 팩**을 설치해 주세요. |
 
-- Sample rate: 40 MS/s hears more of the channel, 20 MS/s is easier on the USB link. The app switches to 20 by
-  itself when 40 keeps dropping out.
-- Diversity uses both of the adapter's antennas. Combine adds them together, so a fade on one is covered by the
-  other. Best uses the cleaner antenna at a time, for less processing, and changes over without a jump in the
-  picture. Off uses one antenna.
-- Tune beside the channel keeps the chip's blind spot out of the picture, where it would show as stripes at the
-  left edge and ghost outlines. It needs 40 MS/s.
-- Blind spot repair clears those stripes and outlines on a strong signal, at 20 MS/s or when not tuned beside the
-  channel.
-- Gain is automatic (it turns itself down while a close transmitter overloads the adapter), or set by hand.
-- A line of numbers under the settings gives the USB speed, processing load, dropped blocks, restarts and the
-  picture's delay.
+그래도 안 되면 [Issues](https://github.com/jiwanlee0502-create/fpvforlaptap/issues)에 남겨 주세요. 프로그램 폴더에 있는 `fpvforlaptap.log` 파일을 함께 올려 주시면 원인을 찾기 쉬워요.
 
-### When something goes wrong
+## 동글을 다시 와이파이로 쓰기
 
-The line at the top of the menu says what the adapter is doing. With the menu closed it shows over the picture
-when there is something to report. Nothing in it needs your attention unless it says so.
+1. 시작 버튼을 오른쪽 클릭하고 **장치 관리자**를 열어요.
+2. **범용 직렬 버스 장치** 아래에 있는 동글을 오른쪽 클릭하고 **디바이스 제거**를 눌러요.
+3. **드라이버를 제거**하는 칸에 체크하고 **제거**를 눌러요.
+4. 동글을 뽑았다가 다시 꽂아요.
 
-- A radio that does not start, or stops sending data, is started again on the channel it was on.
-- Some phones lock up the adapter's USB 3 link every few seconds to minutes. The adapter frees itself, and if
-  it keeps happening the app says that another phone or adapter may do better.
-- A frame torn by a stream restart is not shown. The one before it stays up.
-- When the phone cannot keep up, the app says so and names the settings to turn off.
-- If the picture goes away while the menu is closed (the adapter unplugged, for one), the menu opens to say
-  why, and closes again when the picture is back.
-- After 30 seconds in the background the app lets go of the adapter, and opens it again when you return.
+## 알아 두세요
 
-## What changed since kepyur
+- 이 화면만 보고 드론을 날리지 마세요. 영상이 갑자기 끊길 수 있어요.
+- 내 드론이나 허락받은 드론의 영상만 보세요.
+- 영상을 받기만 하는 프로그램이에요. 전파를 내보내지 않아요.
+- RTL8852AU는 TX20U Plus 한 개로만 확인했어요. 다른 TX20U Plus에서는 안 될 수도 있어요.
+- HDZero는 시험용 신호로만 확인했어요.
 
-When fpvDROID forked from it, kepyur's Android app scanned the band, listed the transmitters it found and showed
-the one you tapped. fpvDROID builds on its radio and decoder and adds:
+## 개발자에게
 
-- Handles errors in the USB 3 link on some phones, which lock-ups the feed. Certain phones go from unusable to working.
-- Improved decoder: vastly improved image quality and sync lock through low signal strength.
-- A faster decoder: its filters were reworked for about 40 % less processor time on a phone, helps slower
-  phones keep up with decoding.
-- A menu with five tabs in place of the transmitter list. Any band and channel can be picked directly, scanning
-  is optional, and the channel is remembered.
-- The Spectrum tab, with its recognition of DJI, HDZero and Wi-Fi.
-- Picture processing: a comb filter over whole lines, for NTSC and PAL, and smooth lines.
-- Two-antenna diversity and tuning beside the channel
-- HDZero, with the OSD, ported back from kepyur, which added it after the fork.
-- View settings: aspect ratio, scaling, size, picture brightness and goggles mode.
-- Lower latency ([measured](#measured-latency)). The picture is drawn in strips as it is decoded, straight to
-  the screen where the phone allows, with the screen held at its fastest refresh rate.
+[WinLibs](https://winlibs.com)의 GCC(UCRT, 64비트)를 받아 `mingw64\bin`을 PATH에 넣고 이렇게 만들어요.
 
-## Credits
+```
+cmake -S native -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build --target fpvforlaptap
+```
 
-- [kepyur](https://github.com/gilankpam/kepyur) is the app fpvDROID is forked from, and the source of its HDZero
-  decoder.
-- [hdzero-goggle](https://github.com/hd-zero/hdzero-goggle) is the source of the OSD font (MIT:
-  [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)) and of the OSD's layout.
-- [Play RX](https://github.com/scerstt/PlayRX), a Windows receiver built on kepyur, is the source of the picture
-  processing, antenna diversity, tuning beside the channel and sturdier USB streaming.
-- [wifi-sdr](https://github.com/snokvist/wifi-sdr) and [devourer](https://github.com/OpenIPC/devourer) make the
-  adapter deliver raw radio samples.
-- [FPVDesktopWiFiReceiver](https://github.com/Pwn3dP4nd4/FPVDesktopWiFiReceiver) is the source of the digital
-  signal detector and of the idea for the Wi-Fi marks.
+- 윈도우 프로그램: [native/windows](native/windows)
+- 새로 추가한 RTL8852AU: [ax8852a.cpp](third_party/wifi-sdr/src/ax8852a.cpp), [만든 과정](third_party/wifi-sdr/tools/ax8852a/README.md)
 
-## Building and details
+## 출처와 라이선스
 
-[docs/development.md](docs/development.md) has the build steps, the phone and desktop test tools, and the exact
-rules behind the scan and the Spectrum tab.
+fpvforlaptap은 안드로이드 앱 [fpvDROID](https://github.com/Auburn/fpvDROID) 0.1.0을 윈도우 노트북용으로 고친 프로그램이에요.
+fpvDROID는 [kepyur](https://github.com/gilankpam/kepyur), [Play RX](https://github.com/scerstt/PlayRX), [wifi-sdr](https://github.com/snokvist/wifi-sdr), [devourer](https://github.com/OpenIPC/devourer), [hdzero-goggle](https://github.com/hd-zero/hdzero-goggle), [FPVDesktopWiFiReceiver](https://github.com/Pwn3dP4nd4/FPVDesktopWiFiReceiver)를 바탕으로 만들어졌어요. 만들어 주신 분들께 감사드려요.
 
-License: GPL-2.0 (wifi-sdr is GPL-2.0-only).
+라이선스는 [GPL-2.0](LICENSE)이에요. 누구나 쓰고, 고치고, 나눌 수 있어요. 다른 사람에게 나눌 때는 소스코드도 함께 공개해야 해요. 함께 쓰인 다른 프로그램의 라이선스는 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)에 있어요.
+
+*In English: fpvforlaptap turns a Windows laptop and a USB Wi-Fi adapter (RTL8852AU or RTL8812BU) into a 5.8 GHz FPV video receiver, analog and HDZero. It is a Windows port of fpvDROID.*

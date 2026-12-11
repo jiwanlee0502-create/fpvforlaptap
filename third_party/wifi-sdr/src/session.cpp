@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+// Changed 2026-12-11 for fpvforlaptap (fpvDROID on Windows laptops).
 #include "session.h"
 
 #include <cstdio>
@@ -44,6 +45,39 @@ static SelectedChannel selected(int channel, int bw, int offset) {
                          .ChannelWidth = width_of(bw)};
 }
 
+libusb_device_handle *open_adapter(libusb_context *ctx, const OpenOpts &o) {
+  libusb_device_handle *h = nullptr;
+  libusb_device **list = nullptr;
+  const ssize_t n = libusb_get_device_list(ctx, &list);
+  int rc = LIBUSB_ERROR_NOT_FOUND;
+  for (ssize_t i = 0; i < n && rc == LIBUSB_ERROR_NOT_FOUND; i++) {
+    libusb_device_descriptor d{};
+    if (libusb_get_device_descriptor(list[i], &d) != 0 || !usb_id_matches(o.vid, o.pid, d.idVendor, d.idProduct))
+      continue;
+    if (o.bus >= 0 && libusb_get_bus_number(list[i]) != o.bus)
+      continue;
+    if (!o.port.empty()) {
+      uint8_t ports[8];
+      const int np = libusb_get_port_numbers(list[i], ports, sizeof ports);
+      std::string p;
+      for (int k = 0; k < np; k++)
+        p += (k ? "." : "") + std::to_string(ports[k]);
+      if (p != o.port)
+        continue;
+    }
+    rc = libusb_open(list[i], &h);
+  }
+  if (list)
+    libusb_free_device_list(list, 1);
+  if (rc == LIBUSB_ERROR_NOT_FOUND)
+    throw OpenError(OpenError::NotFound, "adapter not found");
+  if (rc == LIBUSB_ERROR_ACCESS)
+    throw OpenError(OpenError::Permission, "permission denied opening the adapter (udev rule missing?)");
+  if (rc != 0)
+    throw OpenError(OpenError::Other, std::string("libusb_open: ") + libusb_error_name(rc));
+  return h;
+}
+
 Session::Session(Logger_t logger) : _log(std::move(logger)), _s(_log) {}
 
 Session::~Session() {
@@ -77,34 +111,7 @@ void Session::open(const OpenOpts &o) {
       throw OpenError(OpenError::NotFound, "the fd is not the requested adapter");
     }
   } else {
-    libusb_device **list = nullptr;
-    const ssize_t n = libusb_get_device_list(ctx, &list);
-    int rc = LIBUSB_ERROR_NOT_FOUND;
-    for (ssize_t i = 0; i < n && rc == LIBUSB_ERROR_NOT_FOUND; i++) {
-      libusb_device_descriptor d{};
-      if (libusb_get_device_descriptor(list[i], &d) != 0 || !usb_id_matches(o.vid, o.pid, d.idVendor, d.idProduct))
-        continue;
-      if (o.bus >= 0 && libusb_get_bus_number(list[i]) != o.bus)
-        continue;
-      if (!o.port.empty()) {
-        uint8_t ports[8];
-        const int np = libusb_get_port_numbers(list[i], ports, sizeof ports);
-        std::string p;
-        for (int k = 0; k < np; k++)
-          p += (k ? "." : "") + std::to_string(ports[k]);
-        if (p != o.port)
-          continue;
-      }
-      rc = libusb_open(list[i], &h);
-    }
-    if (list)
-      libusb_free_device_list(list, 1);
-    if (rc == LIBUSB_ERROR_NOT_FOUND)
-      throw OpenError(OpenError::NotFound, "adapter not found");
-    if (rc == LIBUSB_ERROR_ACCESS)
-      throw OpenError(OpenError::Permission, "permission denied opening the adapter (udev rule missing?)");
-    if (rc != 0)
-      throw OpenError(OpenError::Other, std::string("libusb_open: ") + libusb_error_name(rc));
+    h = open_adapter(ctx, o);
   }
   std::shared_ptr<devourer::UsbDeviceLock> lock;
   // (never a USB reset on a granted fd: it can re-enumerate the device and invalidate the fd)

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Receiver: one adapter (RTL8812BU / RTL8812CU) as a tunable receiver, for applications.
+// Changed 2026-12-11 for fpvforlaptap (fpvDROID on Windows laptops).
+// Receiver: one adapter (RTL8812BU / RTL8812CU / RTL8852AU) as a tunable receiver, for applications.
 //
 // Owns the Session and a worker thread that applies settings between stream runs (the chip is never
 // touched while it streams), tunes (5 MHz synthesizer grid; the residual is reported for a digital
@@ -31,6 +32,7 @@
 #include <thread>
 #include <vector>
 
+#include "ax8852a.h"
 #include "logger.h"
 #include "session.h"
 
@@ -69,6 +71,7 @@ struct RxCaps {
   int gapped_min_rate_sel = 6; // fastest rate in gapped mode (8812BU: 0; 8812CU: 1); 6 = none
   int paths = 1;            // 2: path A and path B (both chips; the 8812BU via kDmaBothPaths8822b)
   double gain_max = 0, gain_step = 1;
+  bool dc_filter = true;    // the chip filters the DC out of its samples (all but the RTL8852AU)
 };
 
 enum class RxState { Closed, Opening, Starting, Streaming, Lost, Error };
@@ -238,6 +241,7 @@ private:
 
   Logger_t _log;
   std::unique_ptr<Session> _s;
+  std::unique_ptr<Ax8852a> _ax; // in place of _s: an RTL8852AU
   RxCaps _caps;
   mutable std::mutex _m; // settings, status strings
   RxSettings _set;
